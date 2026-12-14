@@ -87,13 +87,13 @@ flowchart TD
         B["💬 Comment Thread"]
     end
 
-    subgraph Client (React 19)
+    subgraph Client["Client (React 19)"]
         C["Noir Detective UI & 2x2 Grid"]
         D["Web Audio Synthesizer (SFX)"]
         E["Devvit Journeys Telemetry"]
     end
 
-    subgraph Devvit Backend (Hono / Node.js 22)
+    subgraph DevvitBackend["Devvit Backend (Hono / Node.js 22)"]
         F["GET /api/daily (Sanitized Scenario)"]
         G["POST /api/vote (Accusation & Maverick)"]
         H["POST /api/share-comment (Reddit API Bridge)"]
