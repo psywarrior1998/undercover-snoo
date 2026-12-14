@@ -105,8 +105,38 @@ app.post('/api/vote', async (c) => {
 
   const isCorrect = selectedCard.isImposter;
 
-  let totalVotes = 1;
-  let imposterVotes = 1;
+  // Prevent duplicate daily votes from inflating vote counts or streaks
+  if (redis && userId !== 'guest') {
+    try {
+      const existing = await redis.get(`undercover_done:${today}:${userId}`);
+      if (existing) {
+        const parsed = JSON.parse(existing);
+        const [allVotes, currentStreak] = await Promise.all([
+          redis.hGetAll(`undercover_votes:${today}`),
+          redis.get(`undercover_streak:${userId}`),
+        ]);
+        const existingVoteCounts: Record<string, number> = {};
+        for (const [k, v] of Object.entries(allVotes || {})) {
+          existingVoteCounts[k] = Number(v);
+        }
+        return c.json({
+          correct: Boolean(parsed.correct),
+          score: Number(parsed.score ?? 0),
+          isMaverick: Boolean(parsed.isMaverick),
+          maverickBonus: Number(parsed.maverickBonus ?? 0),
+          streak: Number(currentStreak ?? 0),
+          imposterCardId: imposterCard.id,
+          cards: scenario.cards,
+          voteCounts: existingVoteCounts,
+        });
+      }
+    } catch (err) {
+      console.warn('Idempotency check error:', err);
+    }
+  }
+
+  let totalVotes = 0;
+  let imposterVotes = 0;
   const currentVoteCounts: Record<string, number> = {};
 
   try {
@@ -119,7 +149,7 @@ app.post('/api/vote', async (c) => {
         currentVoteCounts[k] = Number(v);
         totalVotes += Number(v);
       }
-      imposterVotes = currentVoteCounts[imposterCard.id] ?? 1;
+      imposterVotes = currentVoteCounts[imposterCard.id] ?? 0;
     }
   } catch (err) {
     console.error('Redis voting error:', err);
@@ -224,6 +254,7 @@ app.post('/api/share-comment', async (c) => {
     console.error('Error submitting comment to Reddit:', err);
     return c.json({ ok: false, error: String(err) }, 500);
   }
+  return c.json({ ok: true });
 });
 
 // -------------------------------------------------------------
@@ -231,16 +262,14 @@ app.post('/api/share-comment', async (c) => {
 // -------------------------------------------------------------
 app.post('/internal/menu/post-create', async (c) => {
   try {
-    const subreddit = context.subredditName ?? 'subtext_game_2026';
+    const subreddit = context.subredditName ?? 'undercover_snoo';
     const today = getTodayKey();
     const scenario = getDailyScenario(today);
 
-    const post = await reddit.submitPost({
+    const post = await reddit.submitCustomPost({
       title: `🕵️‍♂️ Undercover Snoo Daily #${scenario.dayNumber} [${today}] — ${scenario.subreddit}`,
       subredditName: subreddit,
-      preview: {
-        entry: 'dist/client/index.html',
-      },
+      entry: 'default',
     });
 
     return c.json({
@@ -260,16 +289,14 @@ app.post('/internal/menu/post-create', async (c) => {
 // -------------------------------------------------------------
 app.post('/internal/scheduler/daily-post', async (c) => {
   try {
-    const subreddit = context.subredditName ?? 'subtext_game_2026';
+    const subreddit = context.subredditName ?? 'undercover_snoo';
     const today = getTodayKey();
     const scenario = getDailyScenario(today);
 
-    await reddit.submitPost({
+    await reddit.submitCustomPost({
       title: `🕵️‍♂️ Undercover Snoo Daily #${scenario.dayNumber} [${today}] — ${scenario.subreddit}`,
       subredditName: subreddit,
-      preview: {
-        entry: 'dist/client/index.html',
-      },
+      entry: 'default',
     });
 
     return c.json({ ok: true });
